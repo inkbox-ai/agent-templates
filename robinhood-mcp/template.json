@@ -3,5 +3,8 @@
   "upstreamUrl": "https://agent.robinhood.com/mcp/trading",
   "faviconUrl": "https://robinhood.com/favicon.ico",
   "connectionLabel": "Robinhood",
-  "callbackPort": 43335
+  "clientName": "Inkbox agent (Robinhood)",
+  "scope": "internal",
+  "callbackPort": 43335,
+  "accentColor": "#00C805"
 }

@@ -4,46 +4,64 @@ Gives an Inkbox agent's phone calls access to your Robinhood account: portfolio,
 
 ```
 caller ─▶ Inkbox call agent ──HTTPS + Bearer key──▶ https://<agent>.inkboxwire.com/mcp
-                                                     │ Inkbox tunnel
+                                                     │ Inkbox tunnel (in-process, no local port)
                                                      ▼
-                                    this bridge (127.0.0.1) ──mcp-remote / OAuth──▶ agent.robinhood.com/mcp/trading
+                                    bridge (Python) ──MCP + OAuth──▶ agent.robinhood.com/mcp/trading
 ```
 
 ## Setup
 
+Requires [uv](https://docs.astral.sh/uv/). uv installs Python 3.12 if you don't have it.
+
 ```bash
 git clone https://github.com/inkbox-ai/agent-templates && cd agent-templates/robinhood-mcp
-npm install && npm run setup
+uv run setup
 ```
 
-The wizard does three things, then sets everything up:
+![Robinhood sign-in step](docs/setup-sign-in.png)
 
-1. **Prints a Robinhood sign-in link.** Open it and approve access.
-2. **Asks for the callback URL.** After you approve, the browser lands on a `http://localhost:43335/oauth/callback?code=…` page. That page may not load, which is fine. Copy the URL from the address bar and paste it in. You don't need SSH port forwarding.
-3. **Asks for your Inkbox agent API key.** If you don't have an agent yet, it prints a console link that opens the "create agent" dialog, plus the API keys page for minting a key scoped to the agent. Input is hidden, so the key stays out of screen recordings.
+The wizard asks for three things:
 
-Then it:
+1. **Robinhood sign-in.** It prints a link. Open it and approve access.
+2. **The callback URL.** After you approve, your browser lands on a `http://localhost:43335/oauth/callback?code=…` page. That page may not load, which is fine. Copy the URL from the address bar and paste it in. You don't need port forwarding.
+3. **Your Inkbox agent API key.** If you don't have an agent yet, it links to the console's "create agent" dialog and the API keys page. Input is hidden, so the key stays out of screen recordings.
+
+Then it does the rest:
 
 - finds the agent and makes sure it has a tunnel
 - generates a bridge key and writes `.env` (mode 600)
 - starts the bridge in the background on the agent's tunnel
 - adds the endpoint and key to the agent's hosted call MCP connections, then tests it and syncs the tool list
 - serves Robinhood's icon at `/favicon.ico` so the Inkbox console shows it
-- ends with a link to the agent's page in the console
+- ends with a link to the agent in the console
 
-Running setup again is safe. It keeps the existing bridge key unless you pass `--rotate-key`, and it updates the existing connection rather than adding a second one.
+![Completed setup](docs/setup-complete.png)
+
+Running setup again is safe. It reuses the saved Robinhood sign-in and bridge key, and updates the existing connection rather than adding a second one.
 
 | Flag | Effect |
 |---|---|
 | `--all-tools` | Allow trading tools. The default is read-only. |
 | `--rotate-key` | Generate a new bridge key and update the connection with it. |
-| `--fresh-login` | Delete the saved Robinhood sign-in and sign in again. |
+| `--fresh-login` | Forget the saved Robinhood sign-in and sign in again. |
 
 ## Running it
 
-- `./restart.sh` (re)starts the bridge, and `./stop.sh` stops it. Logs go to `bridge.log`.
-- After a reboot, run `./restart.sh`. The Robinhood sign-in is saved in `.mcp-auth/`, so you don't sign in again.
-- `npm run call -- <tool> '<json>'` calls one Robinhood tool directly. This skips the bridge's tool filter, so it's for operator use, such as placing a one-off order yourself.
+| Command | What it does |
+|---|---|
+| `./restart.sh` | (Re)start the bridge in the background. Logs go to `bridge.log`. |
+| `./stop.sh` | Stop the bridge. |
+| `uv run serve` | Run the bridge in the foreground. |
+| `uv run call <tool> '<json>'` | Call one Robinhood tool directly. This skips the bridge's tool filter, so it's for operator use, such as placing a one-off order yourself. |
+
+After a reboot, run `./restart.sh`. The Robinhood sign-in is saved in `.auth/` and refreshes itself, so you don't sign in again.
+
+## How it works
+
+- `src/robinhood_mcp/auth.py`: OAuth to Robinhood using the MCP Python SDK. The pasted callback URL is handed straight to the SDK, so nothing listens on `localhost`. Tokens are saved in `.auth/` (owner-only).
+- `src/robinhood_mcp/server.py`: a stateless streamable-HTTP MCP server that forwards tools and resources to one long-lived Robinhood session. A bearer-key gateway sits in front, and the Inkbox tunnel drives the app in-process.
+- `src/robinhood_mcp/wizard.py`: the setup wizard ([rich](https://github.com/Textualize/rich)).
+- `template.json`: the service name, URLs, icon and colors. Copy this folder and edit it to build a template for another MCP server.
 
 ## Safety
 

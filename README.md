@@ -1,6 +1,6 @@
 # agent-templates
 
-Ready-made setups that plug outside services into an Inkbox agent. Each template is a top-level folder with its own README and a `npm run setup` wizard.
+Ready-made setups that plug outside services into an Inkbox agent. Each template is a top-level folder with its own README and a `uv run setup` wizard.
 
 | Template | What it does |
 |---|---|
@@ -9,5 +9,5 @@ Ready-made setups that plug outside services into an Inkbox agent. Each template
 ## Adding a template
 
 1. Create a top-level `<name>/` folder with a `README.md` that covers what it does, the setup steps and the safety notes.
-2. Make setup one command: `npm install && npm run setup`.
+2. Make setup one command: `uv run setup` (Python 3.12, managed by [uv](https://docs.astral.sh/uv/)).
 3. Keep secrets in a git-ignored `.env` (mode 600). Never commit keys, OAuth tokens, logs or third-party assets.
