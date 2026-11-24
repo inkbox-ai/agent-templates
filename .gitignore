@@ -1,6 +1,7 @@
-node_modules/
 .env
-.mcp-auth/
+.auth/
+.venv/
+__pycache__/
 bridge.log
 bridge.pid
 favicon.ico
