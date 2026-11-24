@@ -1,0 +1,7 @@
+{
+  "service": "Robinhood",
+  "upstreamUrl": "https://agent.robinhood.com/mcp/trading",
+  "faviconUrl": "https://robinhood.com/favicon.ico",
+  "connectionLabel": "Robinhood",
+  "callbackPort": 43335
+}
