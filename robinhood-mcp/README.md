@@ -12,8 +12,8 @@ caller ─▶ Inkbox call agent ──HTTPS + Bearer key──▶ https://<agent
 ## Setup
 
 ```bash
-npm install
-npm run setup
+git clone https://github.com/inkbox-ai/agent-templates && cd agent-templates/robinhood-mcp
+npm install && npm run setup
 ```
 
 The wizard does three things, then sets everything up:
