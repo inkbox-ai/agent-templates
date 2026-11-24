@@ -13,6 +13,7 @@ import { ROOT, TEMPLATE, CALLBACK_PORT, createUpstream, listAllTools } from "./l
 
 const argv = new Set(process.argv.slice(2));
 const ENV_PATH = path.join(ROOT, ".env");
+const CONSOLE_URL = (process.env.INKBOX_CONSOLE_URL ?? "https://console.inkbox.ai").replace(/\/$/, "");
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
 const green = (s) => `\x1b[32m${s}\x1b[0m`;
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
@@ -130,6 +131,10 @@ async function main() {
   step(3, "Connect your Inkbox agent");
   let inkbox, handle;
   let envKey = process.env.INKBOX_API_KEY; // non-interactive runs; otherwise prompt
+  if (!envKey) {
+    console.log(`\n  No agent yet? Create one in the Inkbox console:\n\n  ${bold(`${CONSOLE_URL}/manage-agents?create=true`)}\n`);
+    console.log(dim(`  Then copy its API key from the setup screen, or create a key scoped to the agent at ${CONSOLE_URL}/api-keys\n`));
+  }
   for (;;) {
     const apiKey = envKey ?? (await askSecret("  Inkbox agent API key (hidden): "));
     envKey = undefined;
@@ -228,6 +233,7 @@ async function main() {
   ok(count ? `${count} tools ready for calls` : "tool list still syncing; it will appear in the console shortly");
 
   console.log(`\n${green(bold("Done."))} Call ${bold(handle)} and ask about your ${TEMPLATE.service} account.`);
+  console.log(`  Your agent in the console: ${bold(`${CONSOLE_URL}/identities/agent?identity=${encodeURIComponent(handle)}`)}`);
   console.log(dim(`  Endpoint: ${url}`));
   console.log(dim(`  Tools: ${toolMode}${toolMode === "read-only" ? " (re-run with --all-tools to allow trading)" : ""}`));
   console.log(dim(`  Logs: ${path.join(ROOT, "bridge.log")} · restart: ./restart.sh · stop: ./stop.sh\n`));

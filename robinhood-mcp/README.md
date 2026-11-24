@@ -20,7 +20,7 @@ The wizard does three things, then sets everything up:
 
 1. **Prints a Robinhood sign-in link.** Open it and approve access.
 2. **Asks for the callback URL.** After you approve, the browser lands on a `http://localhost:43335/oauth/callback?code=…` page. That page may not load, which is fine. Copy the URL from the address bar and paste it in. You don't need SSH port forwarding.
-3. **Asks for your Inkbox agent API key.** Input is hidden, so the key stays out of screen recordings.
+3. **Asks for your Inkbox agent API key.** If you don't have an agent yet, it prints a console link that opens the "create agent" dialog, plus the API keys page for minting a key scoped to the agent. Input is hidden, so the key stays out of screen recordings.
 
 Then it:
 
@@ -29,6 +29,7 @@ Then it:
 - starts the bridge in the background on the agent's tunnel
 - adds the endpoint and key to the agent's hosted call MCP connections, then tests it and syncs the tool list
 - serves Robinhood's icon at `/favicon.ico` so the Inkbox console shows it
+- ends with a link to the agent's page in the console
 
 Running setup again is safe. It keeps the existing bridge key unless you pass `--rotate-key`, and it updates the existing connection rather than adding a second one.
 
