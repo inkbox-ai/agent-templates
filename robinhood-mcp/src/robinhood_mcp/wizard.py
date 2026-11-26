@@ -7,6 +7,7 @@ Usage: uv run setup [--all-tools] [--rotate-key] [--fresh-login]
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import sys
 import time
 import urllib.request
 import uuid
+import webbrowser
 from urllib.parse import parse_qs, urlsplit
 
 import anyio
@@ -113,6 +115,46 @@ def link(url: str, label: str | None = None) -> Text:
     return Text(label or url, style=f"underline {ACCENT} link {url}", overflow="fold")
 
 
+def copy_to_clipboard(text: str) -> bool:
+    """Copy text to the clipboard: a local clipboard tool, else the terminal's OSC 52 (works over SSH).
+
+    Args:
+        text: What to copy.
+
+    Returns:
+        True if it was copied locally or the OSC 52 sequence was sent.
+    """
+    if RECORDING or not console.is_terminal:
+        return False
+    if not os.environ.get("SSH_CONNECTION"):
+        for cmd in (["pbcopy"], ["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"], ["clip.exe"]):
+            try:
+                subprocess.run(cmd, input=text.encode(), check=True, capture_output=True, timeout=5)
+                return True
+            except (OSError, subprocess.SubprocessError):
+                continue
+    # OSC 52: iTerm2, kitty, WezTerm, Windows Terminal, VS Code and tmux (with set-clipboard on) copy this locally.
+    payload = base64.b64encode(text.encode()).decode()
+    sequence = f"\033]52;c;{payload}\a"
+    if os.environ.get("TMUX"):
+        sequence = f"\033Ptmux;\033{sequence}\033\\"
+    sys.stdout.write(sequence)
+    sys.stdout.flush()
+    return True
+
+
+def open_in_browser(url: str) -> bool:
+    """Open the URL in a browser when running on a desktop (not over SSH)."""
+    if RECORDING or os.environ.get("SSH_CONNECTION") or not console.is_terminal:
+        return False
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    try:
+        return webbrowser.open(url)
+    except webbrowser.Error:
+        return False
+
+
 # ---------- step 1: sign in -------------------------------------------------------------
 
 
@@ -134,18 +176,24 @@ async def sign_in(fresh: bool) -> tuple[int, int]:
     async def show_link(url: str) -> None:
         status.stop()
         expected_state["state"] = parse_qs(urlsplit(url).query).get("state", [None])[0]
+        copied = copy_to_clipboard(url)
+        opened = open_in_browser(url)
+        body = [Text("Open this link and approve access:\n", style="bold"), link(url, f"→ Open {SERVICE} sign-in  ↗")]
+        if opened:
+            body.append(Text("\nOpened it in your browser.", style="muted"))
+        if copied:
+            body.append(Text("\n✓ Copied to your clipboard.", style="ok"))
         console.print(
             Padding(
-                Panel(
-                    Group(Text("Open this link and approve access:\n", style="bold"), link(url)),
-                    title=f"[accent]{SERVICE} sign-in[/]",
-                    title_align="left",
-                    border_style=ACCENT,
-                    padding=(1, 2),
-                ),
+                Panel(Group(*body), title=f"[accent]{SERVICE} sign-in[/]", title_align="left", border_style=ACCENT, padding=(1, 2)),
                 (0, 2),
             )
         )
+        # The full URL on its own, with no borders or hard line breaks, so a triple-click or drag copies it cleanly.
+        note("Or copy it from here:")
+        console.print()
+        console.print(url, soft_wrap=True, highlight=False, markup=False)
+        console.print()
         note(f"Afterwards your browser lands on {CALLBACK_URL}?code=…")
         note("That page may not load. That's expected: copy the address from the address bar.")
         console.print()
