@@ -12,12 +12,15 @@ import json
 import logging
 import os
 import secrets
+import select
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import uuid
 import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import anyio
@@ -143,6 +146,83 @@ def copy_to_clipboard(text: str) -> bool:
     return True
 
 
+_APPROVED_PAGE = f"""<!doctype html><meta charset="utf-8"><title>{SERVICE} connected</title>
+<body style="font-family:system-ui;background:#0b0b0b;color:#eee;display:grid;place-items:center;height:100vh;margin:0">
+<div style="text-align:center"><div style="font-size:56px;color:{ACCENT}">✓</div>
+<h2>{SERVICE} approved</h2><p style="color:#999">You can close this tab and go back to your terminal.</p></div>""".encode()
+
+
+class CallbackCatcher:
+    """Listens on the OAuth callback address so a browser on this machine hands the code over directly.
+
+    Pasting the URL still works when the browser runs elsewhere (for example, over SSH).
+    """
+
+    def __init__(self, port: int | None) -> None:
+        self.url: str | None = None
+        self.event = threading.Event()
+        self.server: ThreadingHTTPServer | None = None
+        catcher = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - http.server API
+                query = parse_qs(urlsplit(self.path).query)
+                if "code" in query or "error" in query:
+                    catcher.url = f"http://localhost:{port}{self.path}"
+                    catcher.event.set()
+                    body, status = _APPROVED_PAGE, 200
+                else:
+                    body, status = b"Waiting for the sign-in redirect.", 200
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_: object) -> None: ...
+
+        if port and not RECORDING:
+            try:
+                self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+                threading.Thread(target=self.server.serve_forever, daemon=True).start()
+            except OSError:
+                self.server = None  # port taken (for example, by an SSH forward); pasting still works
+
+    @property
+    def listening(self) -> bool:
+        return self.server is not None
+
+    def reset(self) -> None:
+        self.url = None
+        self.event.clear()
+
+    def close(self) -> None:
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+
+
+def read_line_or_browser(prompt: Text, catcher: CallbackCatcher) -> tuple[str, str]:
+    """Prompt for a pasted URL, returning early if the browser delivers the callback first.
+
+    Returns:
+        ("paste", text) or ("browser", url).
+    """
+    if not catcher.listening or os.name == "nt" or not sys.stdin.isatty():
+        return "paste", console.input(prompt)
+    console.print(prompt, end="")
+    while True:
+        if catcher.event.is_set() and catcher.url:
+            return "browser", catcher.url
+        ready, _, _ = select.select([sys.stdin], [], [], 0.2)
+        if ready:
+            line = sys.stdin.readline()
+            if not line:
+                raise EOFError
+            return "paste", line.strip()
+
+
 def open_in_browser(url: str) -> bool:
     """Open the URL in a browser when running on a desktop (not over SSH)."""
     if RECORDING or os.environ.get("SSH_CONNECTION") or not console.is_terminal:
@@ -194,15 +274,21 @@ async def sign_in(fresh: bool) -> tuple[int, int]:
         console.print()
         console.print(url, soft_wrap=True, highlight=False, markup=False)
         console.print()
-        note(f"Afterwards your browser lands on {CALLBACK_URL}?code=…")
-        note("That page may not load. That's expected: copy the address from the address bar.")
+        if catcher.listening:
+            note(f"Listening on {CALLBACK_URL}: on this machine, approving finishes this step by itself.")
+        note(f"Otherwise your browser lands on {CALLBACK_URL}?code=…")
+        note("If that page doesn't load, copy the address from the address bar and paste it here.")
         console.print()
 
     async def read_callback():
         while True:
-            pasted = await anyio.to_thread.run_sync(
-                lambda: console.input(Text.assemble(("  › ", "accent"), ("Paste the callback URL: ", "bold")))
+            source, pasted = await anyio.to_thread.run_sync(
+                lambda: read_line_or_browser(Text.assemble(("  › ", "accent"), ("Paste the callback URL: ", "bold")), catcher)
             )
+            if source == "browser":
+                console.print()
+                ok("Received the approval from your browser")
+                catcher.reset()
             try:
                 result = parse_callback(pasted)
             except PermissionError as exc:
@@ -217,6 +303,7 @@ async def sign_in(fresh: bool) -> tuple[int, int]:
             status.start()
             return result
 
+    catcher = CallbackCatcher(urlsplit(CALLBACK_URL).port)
     status.start()
     try:
         async with open_client(make_provider(show_link, read_callback)) as client:
@@ -224,6 +311,7 @@ async def sign_in(fresh: bool) -> tuple[int, int]:
             tools = await list_all_tools(client)
     finally:
         status.stop()
+        catcher.close()
     if expected_state:
         ok(f"Signed in to {SERVICE}")
     else:
