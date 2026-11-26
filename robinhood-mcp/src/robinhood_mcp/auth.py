@@ -107,4 +107,12 @@ def parse_callback(url: str) -> AuthorizationCodeResult:
         raise PermissionError(query.get("error_description") or query["error"])
     if "code" not in query:
         raise ValueError("No ?code= in that URL. Approve access first, then copy the localhost URL.")
+    expected = urlsplit(CALLBACK_URL)
+    if "state" not in query or (parts.netloc, parts.path) != (expected.netloc, expected.path):
+        # Robinhood redirects to whatever redirect_uri reached it; a link broken at a line wrap loses the port,
+        # path, state and PKCE challenge, so this code can never be exchanged.
+        raise ValueError(
+            f"The sign-in link got cut off when it was copied (this should start with {CALLBACK_URL}). "
+            "Open the full link again (it's on your clipboard, or below the box) and paste the new URL."
+        )
     return AuthorizationCodeResult(code=query["code"], state=query.get("state"), iss=query.get("iss"))
