@@ -5,3 +5,6 @@ __pycache__/
 bridge.log
 bridge.pid
 favicon.ico
+.build/
+target/
+.DS_Store
