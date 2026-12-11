@@ -1,0 +1,25 @@
+[project]
+name = "grok-bot-iphone-use"
+version = "0.1.0"
+description = "Let Grok Bot (or any MCP agent) see and use a real iPhone through an Inkbox tunnel that runs on the phone itself"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "inkbox==0.7.52",
+    "pillow>=11",
+    "rich==15.0.0",
+]
+
+[project.scripts]
+setup = "grok_bot_iphone_use.wizard:main"
+install = "grok_bot_iphone_use.tools:install"
+prompt = "grok_bot_iphone_use.tools:prompt"
+token = "grok_bot_iphone_use.tools:token"
+logs = "grok_bot_iphone_use.tools:logs"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/grok_bot_iphone_use"]
