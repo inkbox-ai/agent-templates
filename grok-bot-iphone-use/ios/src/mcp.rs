@@ -122,6 +122,7 @@ async fn after(st: &State, args: &Value, summary: String, at: Option<(f64, f64)>
     let (w, h) = st.wda.window().await.unwrap_or((0, 0));
     st.live.event(&summary, at, w, h);
     st.history.note(&summary);
+    crate::trace::label(&summary, w, h);
     if !args.get("screenshot_after").and_then(Value::as_bool).unwrap_or(true) {
         return Ok(vec![text(summary)]);
     }

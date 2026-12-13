@@ -16,6 +16,7 @@ install = "grok_bot_iphone_use.tools:install"
 prompt = "grok_bot_iphone_use.tools:prompt"
 token = "grok_bot_iphone_use.tools:token"
 logs = "grok_bot_iphone_use.tools:logs"
+cursor = "grok_bot_iphone_use.cursor:main"
 
 [build-system]
 requires = ["hatchling"]

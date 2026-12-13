@@ -4,6 +4,7 @@
 //!   /mcp                 control token: `Authorization: Bearer <control>` or path `/t/<control>/mcp`
 //!   /live, /live/frame, /live/events   `?k=<view or control>`
 //!   /debug/log           `?k=<control>`
+//!   /debug/trace         `?k=<control>[&since=<unix seconds>]` touches with coordinates and timing
 //!   /healthz             open (no details)
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -137,6 +138,11 @@ async fn handle(req: Request<Incoming>, st: Arc<State>) -> Result<Resp, Infallib
             Ok(jresp(StatusCode::OK, &v))
         }
         "/live" | "/live/frame" | "/live/events" => Ok(unauthorized()),
+
+        "/debug/trace" if ct_eq(&k, &st.cfg.control) || control_ok => {
+            let since = query(req.uri().query().unwrap_or(""), "since").parse::<f64>().unwrap_or(0.0);
+            Ok(jresp(StatusCode::OK, &crate::trace::dump(since)))
+        }
 
         "/debug/log" if ct_eq(&k, &st.cfg.control) || control_ok => {
             Ok(resp(StatusCode::OK, "text/plain; charset=utf-8", crate::log_text()))

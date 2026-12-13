@@ -155,44 +155,56 @@ impl Wda {
         Ok(v.as_str().unwrap_or_default().to_string())
     }
 
+    /// A touch gesture, recorded in the trace with its coordinates and timing.
+    async fn touch(&self, kind: &str, path: &str, body: Value, from: (f64, f64), to: Option<(f64, f64)>) -> Result<()> {
+        let t0 = crate::trace::now();
+        let r = self.sp(path, body).await.map(drop);
+        crate::trace::touch(kind, from, to, t0, r.is_ok());
+        r
+    }
+
     pub async fn tap(&self, x: f64, y: f64) -> Result<()> {
-        self.sp("/wda/tap", json!({"x": x, "y": y})).await.map(drop)
+        self.touch("tap", "/wda/tap", json!({"x": x, "y": y}), (x, y), None).await
     }
 
     pub async fn double_tap(&self, x: f64, y: f64) -> Result<()> {
-        self.sp("/wda/doubleTap", json!({"x": x, "y": y})).await.map(drop)
+        self.touch("double_tap", "/wda/doubleTap", json!({"x": x, "y": y}), (x, y), None).await
     }
 
     pub async fn long_press(&self, x: f64, y: f64, secs: f64) -> Result<()> {
-        self.sp("/wda/touchAndHold", json!({"x": x, "y": y, "duration": secs})).await.map(drop)
+        self.touch("long_press", "/wda/touchAndHold", json!({"x": x, "y": y, "duration": secs}), (x, y), None).await
     }
 
     pub async fn drag(&self, x1: f64, y1: f64, x2: f64, y2: f64, secs: f64) -> Result<()> {
-        self.sp("/wda/dragfromtoforduration", json!({"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "duration": secs}))
-            .await
-            .map(drop)
+        let body = json!({"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "duration": secs});
+        self.touch("drag", "/wda/dragfromtoforduration", body, (x1, y1), Some((x2, y2))).await
     }
 
     pub async fn flick(&self, x1: f64, y1: f64, x2: f64, y2: f64, velocity: f64) -> Result<()> {
-        self.sp(
-            "/wda/pressAndDragWithVelocity",
-            json!({"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "pressDuration": 0.0, "holdDuration": 0.0, "velocity": velocity}),
-        )
-        .await
-        .map(drop)
+        let body = json!({"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "pressDuration": 0.0, "holdDuration": 0.0, "velocity": velocity});
+        self.touch("flick", "/wda/pressAndDragWithVelocity", body, (x1, y1), Some((x2, y2))).await
     }
 
     pub async fn keys(&self, text: &str) -> Result<()> {
+        let t0 = crate::trace::now();
         let chars: Vec<String> = text.chars().map(|c| c.to_string()).collect();
-        self.sp("/wda/keys", json!({"value": chars})).await.map(drop)
+        let r = self.sp("/wda/keys", json!({"value": chars})).await.map(drop);
+        crate::trace::other("type", text, t0);
+        r
     }
 
     pub async fn press_button(&self, name: &str) -> Result<()> {
-        self.sp("/wda/pressButton", json!({"name": name})).await.map(drop)
+        let t0 = crate::trace::now();
+        let r = self.sp("/wda/pressButton", json!({"name": name})).await.map(drop);
+        crate::trace::other("button", name, t0);
+        r
     }
 
     pub async fn home(&self) -> Result<()> {
-        self.post("/wda/homescreen", json!({})).await.map(drop)
+        let t0 = crate::trace::now();
+        let r = self.post("/wda/homescreen", json!({})).await.map(drop);
+        crate::trace::other("button", "home", t0);
+        r
     }
 
     pub async fn lock_screen(&self) -> Result<()> {
@@ -208,11 +220,19 @@ impl Wda {
     }
 
     pub async fn launch(&self, bundle_id: &str) -> Result<()> {
-        self.sp("/wda/apps/launch", json!({"bundleId": bundle_id, "shouldWaitForQuiescence": false})).await.map(drop)
+        let t0 = crate::trace::now();
+        let r = self.sp("/wda/apps/launch", json!({"bundleId": bundle_id, "shouldWaitForQuiescence": false})).await.map(drop);
+        crate::trace::other("open_app", bundle_id, t0);
+        r
     }
 
     pub async fn open_url(&self, url: &str) -> Result<()> {
-        self.sp("/url", json!({"url": url})).await.map(drop)
+        let t0 = crate::trace::now();
+        let r = self.sp("/url", json!({"url": url})).await.map(drop);
+        if !url.starts_with(crate::engine::HOME_URL) {
+            crate::trace::other("open_url", url, t0);
+        }
+        r
     }
 
     pub async fn active_app(&self) -> Result<Value> {

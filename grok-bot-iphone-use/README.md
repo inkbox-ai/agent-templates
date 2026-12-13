@@ -84,12 +84,25 @@ For agents that load skills, use [`skill/inkbox-iphone/SKILL.md`](skill/inkbox-i
 | `uv run prompt` | Print the prompt to paste into Grok Bot. |
 | `uv run token` | Copy the control token to the clipboard without printing it. |
 | `uv run logs` | Show what the phone did: every tool call, how long it took, approvals. |
+| `uv run cursor <video>` | Draw the agent's cursor onto a screen recording from the phone. See below. |
 
 Run `uv run install` when:
 
 - the apps stop opening after 7 days (free Apple accounts; see below)
 - you changed the code, a playbook or the skill
 - you installed new apps on the phone and want the agent to open them by name
+
+## Show the agent's cursor in a video
+
+iOS doesn't let an app draw over other apps, so there's no live cursor on the phone. For demo videos you can add one afterwards:
+
+1. Start a screen recording on the iPhone (Control Center), let the agent work, stop the recording.
+2. Get the video onto your Mac (AirDrop works).
+3. Run `uv run cursor recording.mp4`. Add `--name Grok --badge logo.png` to put your agent's name and logo on the cursor. `--style` picks the look: `tag` (default), `bubble`, `pin` or `arrow`.
+
+The phone app records every touch the agent makes with its exact position and time. The command fetches that record, lines it up with the recording, and writes `recording-cursor.mp4` with a cursor that glides to each tap and follows each scroll. It needs [ffmpeg](https://ffmpeg.org) (`brew install ffmpeg`).
+
+The record is kept in the app's memory only. Run the command before you reinstall or restart Inkbox Remote, or the touches are gone.
 
 ## Tools the agent gets
 

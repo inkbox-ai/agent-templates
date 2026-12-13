@@ -35,6 +35,7 @@ No notification server is involved. The notifications are local ones the app pos
 | `ios/src/mcp.rs` | The MCP tools, `phone_batch`, startup instructions. |
 | `ios/src/notify.rs`, `pb_notify.m` | The control switch, approvals and notifications. |
 | `ios/src/history.rs` | The 90-second screen memory behind `phone_recent`. |
+| `ios/src/trace.rs` | The record of every touch (position and time) behind `uv run cursor`. |
 | `ios/src/engine.rs` | Starting and stopping the engine app. |
 | `ios/src/wda.rs`, `device.rs` | WebDriverAgent client and phone actions. |
 | `ios/src/pb_ui.m` | The status screen. |
@@ -53,6 +54,7 @@ No notification server is involved. The notifications are local ones the app pos
 | `/mcp` | `Authorization: Bearer <control token>` | MCP (Streamable HTTP, JSON responses) |
 | `/t/<control token>/mcp` | token in the path | Same, for clients that can't set headers |
 | `/debug/log?k=<control token>` | control token | Recent activity (`uv run logs`) |
+| `/debug/trace?k=<control token>` | control token | Every touch with position and time (`uv run cursor`) |
 | `/healthz` | none | Returns `ok` when the app is reachable |
 
 ## Changing things

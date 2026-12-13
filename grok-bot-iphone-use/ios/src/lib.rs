@@ -15,6 +15,7 @@ mod http;
 mod live;
 mod mcp;
 pub mod notify;
+mod trace;
 pub mod wda;
 
 use std::collections::VecDeque;
