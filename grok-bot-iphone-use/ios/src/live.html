@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>iPhone Live</title>
+<style>
+  :root {
+    --bg: #0b0c0f; --panel: #15171c; --line: #262a33; --text: #e8eaf0; --muted: #8a90a0;
+    --accent: #ff5a36; --ok: #3ddc84;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+         font: 14px/1.4 ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
+         display: flex; gap: 32px; align-items: center; justify-content: center; padding: 24px 16px; flex-wrap: wrap; }
+  .phone { position: relative; width: min(390px, 100%); aspect-ratio: 414 / 896; border-radius: 48px;
+           padding: 12px; background: #000; box-shadow: 0 0 0 2px #2a2d35, 0 30px 80px rgba(0,0,0,.6); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 38px; overflow: hidden; background: #111; }
+  .screen img { width: 100%; height: 100%; object-fit: fill; display: block; }
+  .ripple { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+            border: 3px solid var(--accent); background: rgba(255,90,54,.25); pointer-events: none;
+            animation: pop .9s ease-out forwards; }
+  @keyframes pop { from { transform: scale(.3); opacity: 1 } to { transform: scale(1.4); opacity: 0 } }
+  .side { width: min(360px, 100%); }
+  h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .live .dot { background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .log { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto;
+         border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .log li { padding: 10px 14px; border-bottom: 1px solid var(--line); font-family: ui-monospace, "SF Mono", monospace; font-size: 12.5px; }
+  .log li:first-child { color: var(--text); background: rgba(255,90,54,.08); }
+  .log li:not(:first-child) { color: var(--muted); }
+  .log time { color: var(--muted); margin-right: 8px; }
+  .empty { padding: 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="phone"><div class="screen" id="screen"><img id="img" alt="iPhone screen"></div></div>
+  <div class="side">
+    <h1>Agent on iPhone</h1>
+    <div class="pill" id="pill"><span class="dot"></span><span id="status">connecting…</span></div>
+    <ul class="log" id="log"><li class="empty">Agent actions will show up here.</li></ul>
+  </div>
+<script>
+  const img = document.getElementById('img'), screen = document.getElementById('screen');
+  const log = document.getElementById('log'), pill = document.getElementById('pill'), statusEl = document.getElementById('status');
+  const k = new URLSearchParams(location.search).get('k') || '';
+  let lastUrl = null, frames = 0;
+
+  function setStatus(text, live) { statusEl.textContent = text; pill.classList.toggle('live', !!live); }
+
+  function addLog(text) {
+    const empty = log.querySelector('.empty'); if (empty) empty.remove();
+    const li = document.createElement('li');
+    const t = document.createElement('time'); t.textContent = new Date().toLocaleTimeString();
+    li.append(t, document.createTextNode(text));
+    log.prepend(li);
+    while (log.children.length > 60) log.lastChild.remove();
+  }
+
+  function ripple(ev) {
+    if (ev.x == null || !ev.w) return;
+    const r = document.createElement('div'); r.className = 'ripple';
+    r.style.left = (ev.x / ev.w * 100) + '%'; r.style.top = (ev.y / ev.h * 100) + '%';
+    screen.appendChild(r); setTimeout(() => r.remove(), 1000);
+  }
+
+  let frameSeq = 0, evSeq = 0, primed = false, fails = 0;
+  const q = (p, extra) => `${p}?k=${encodeURIComponent(k)}${extra || ''}`;
+
+  async function frames() {
+    for (;;) {
+      try {
+        const r = await fetch(q('/live/frame', `&after=${frameSeq}`), { cache: 'no-store' });
+        if (r.status === 401) { setStatus('bad or missing view token', false); return; }
+        if (r.status === 200) {
+          frameSeq = +r.headers.get('x-seq') || frameSeq + 1;
+          const url = URL.createObjectURL(await r.blob());
+          img.onload = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; };
+          img.src = url;
+          fails = 0;
+          if (++frames === 1 || frames % 30 === 0) setStatus('live from the iPhone', true);
+        } else if (r.status === 204) {
+          setStatus('waiting for phone video…', false);
+        } else { throw new Error(r.status); }
+      } catch (e) {
+        setStatus('reconnecting…', false);
+        await new Promise(res => setTimeout(res, Math.min(5000, 500 * ++fails)));
+      }
+    }
+  }
+
+  async function events() {
+    for (;;) {
+      try {
+        const r = await fetch(q('/live/events', `&since=${evSeq}`), { cache: 'no-store' });
+        if (r.status === 200) {
+          const d = await r.json();
+          if (primed) for (const ev of d.events) { addLog(ev.text); ripple(ev); }
+          primed = true;
+          evSeq = d.seq;
+          if (d.revoked) setStatus('automation stopped on the phone', false);
+        }
+      } catch (e) {}
+      await new Promise(res => setTimeout(res, 400));
+    }
+  }
+  frames(); frames(); events();
+</script>
+</body>
+</html>

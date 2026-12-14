@@ -4,6 +4,7 @@ Ready-made setups that plug outside services into an Inkbox agent. Each template
 
 | Template | What it does |
 |---|---|
+| [`grok-bot-iphone-use`](grok-bot-iphone-use) | Lets Grok Bot (or any MCP agent) see and use your real iPhone. The MCP server and tunnel run on the phone itself, and you approve control with a notification. |
 | [`robinhood-mcp`](robinhood-mcp) | Gives an agent's phone calls Robinhood tools (portfolio, quotes, orders). The Robinhood MCP is served through the agent's tunnel and protected by a bearer key. |
 
 ## Adding a template
