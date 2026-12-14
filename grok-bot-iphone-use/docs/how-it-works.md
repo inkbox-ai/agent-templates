@@ -1,5 +1,7 @@
 # How it works
 
+![The control path: agent, tunnel, the two apps on the iPhone, with the Mac for setup only](architecture.png)
+
 ## Two apps
 
 iOS only lets an app control other apps through Apple's UI-testing system (XCTest). An app that uses it shows an "Automation Running" banner for as long as it runs, and it can't be started quietly. So the template installs two apps:
