@@ -111,6 +111,7 @@ result. **That screenshot is your next look at the screen.** Don't add a separat
 | `AI control is OFF and the user tapped "Don't allow"` | The user declined | Stop. Ask in chat whether they want you to use the phone. |
 | `AI control is on, but the phone's automation engine is still starting` | Allow worked; the engine needs ~15 s | Call again in 3-5 s. Don't tell the user it's an error. |
 | `iOS stopped phone control (screen lock or buttons), so AI control is now OFF` | The phone was locked or a button was pressed | Call again: the user gets a new Allow banner. |
+| `The phone is still locked: it needs Face ID or the passcode` | `phone_press_button("unlock")` can't get past Face ID or a passcode | Ask the user to unlock the phone, then call again. |
 | `Inkbox Remote isn't allowed to send notifications yet` | Notification permission is missing | Ask the user to allow notifications for Inkbox Remote in Settings. |
 | `tunnel agent did not respond` (HTTP 504) | One call took more than 30 s, usually `phone_ui_elements` on a huge screen | Retry once with `phone_screenshot` instead. |
 | HTTP 502/connection refused, or timeouts on every call | Inkbox Remote isn't running (swiped away, or the phone restarted) | Ask the user to open the Inkbox Remote app. After a phone **restart**, the engine needs the user's Mac to connect once; tell them. |

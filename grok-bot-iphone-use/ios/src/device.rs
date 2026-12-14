@@ -197,11 +197,18 @@ pub async fn press(st: &State, button: &str) -> Result<()> {
         b @ ("volumeup" | "volumedown") => st.wda.press_button(b).await,
         "lock" => st.wda.lock_screen().await,
         "unlock" => {
-            st.wda.unlock().await?;
+            // WebDriverAgent can wake and swipe up, but not pass Face ID or a passcode.
+            const NEEDS_USER: &str =
+                "The phone is still locked: it needs Face ID or the passcode, which you can't enter. Ask the user to unlock it, then call again.";
+            st.wda.unlock().await.map_err(|e| if e.to_string().contains("unlocked") { anyhow!("{NEEDS_USER}") } else { e })?;
             tokio::time::sleep(Duration::from_millis(600)).await;
             if st.wda.is_locked().await.unwrap_or(false) {
                 let (w, h) = st.wda.window().await?;
                 st.wda.drag((w / 2) as f64, (h - 10) as f64, (w / 2) as f64, (h / 3) as f64, 0.3).await?;
+                tokio::time::sleep(Duration::from_millis(600)).await;
+                if st.wda.is_locked().await.unwrap_or(false) {
+                    bail!("{NEEDS_USER}");
+                }
             }
             Ok(())
         }
