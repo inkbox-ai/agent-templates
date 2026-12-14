@@ -148,6 +148,7 @@ def write_phone_config(env: dict[str, str]) -> Path:
         "control": env["CONTROL_TOKEN"],
         "view": env["VIEW_TOKEN"],
         "port": PHONE_PORT,
+        "approval_minutes": 10,  # AI control turns off after this many idle minutes
         "apps": installed_apps(env["IPH_UDID"]),
         "playbooks": load_playbooks(),
     }
