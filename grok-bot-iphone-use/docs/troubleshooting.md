@@ -6,7 +6,7 @@ Start with `uv run logs`. It shows each tool call the phone received, how long i
 |---|---|---|
 | Setup says "No iPhone found" | The Mac can't see the phone | Use a cable, unlock the phone, tap Trust, turn on Developer Mode. |
 | The build fails at signing | Xcode has no account or certificate | Xcode > Settings > Accounts: add your Apple ID, then Manage Certificates > + > Apple Development. Run setup again. |
-| "Untrusted Developer" when opening the app | First install from this Apple account | Settings > General > VPN & Device Management > trust the certificate. |
+| "Untrusted Developer" when opening the app, or setup asks you to trust the developer | First install from this Apple account | Settings > General > VPN & Device Management, tap your Apple ID under Developer App, then Trust, and press Enter in setup. |
 | The agent says the phone isn't responding | Inkbox Remote isn't running | Open Inkbox Remote on the phone. Don't swipe it away in the app switcher. |
 | It works, then stops during a call | Location wasn't allowed, so iOS paused the app | Open Inkbox Remote and allow Location (While Using). `uv run logs` should show "location on". |
 | "AI control is OFF" over and over | Nobody tapped Allow | Tap the notification (check Notification Center), or flip the switch in Inkbox Remote. |

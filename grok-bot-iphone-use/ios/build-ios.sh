@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build both iPhone apps, sign, install, launch:
+# Build both iPhone apps, sign and install them (setup then opens Inkbox Remote, see build.py):
 #   Inkbox Remote  (normal app: tunnel, MCP, status screen, approval notifications;
 #                   stays running in the background, no "Automation Running" banner)
 #   Inkbox Engine  (plain WebDriverAgent runner; Inkbox Remote opens it only while
@@ -126,8 +126,7 @@ done
 
 if [ "${IPH_SKIP_INSTALL:-}" = 1 ]; then echo "== built (not installed): $OUT"; exit 0; fi
 
-echo "== install + launch"
+echo "== install"
 cd /tmp
 xcrun devicectl device install app --device "$UDID" "$E" | tail -1
 xcrun devicectl device install app --device "$UDID" "$R" | tail -1
-xcrun devicectl device process launch --device "$UDID" --terminate-existing "$REMOTE_BUNDLE" | tail -1
