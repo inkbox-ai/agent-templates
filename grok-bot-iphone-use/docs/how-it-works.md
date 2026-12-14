@@ -63,5 +63,6 @@ No notification server is involved. The notifications are local ones the app pos
 
 - **Idle timeout, port:** `approval_minutes` and `port` in the config written by `build.py` (`write_phone_config`).
 - **App names:** set `IPH_APP_NAME` / `IPH_ENGINE_NAME` before `uv run install`.
+- **iOS deployment target:** set `IPH_MIN_IOS` before `uv run install` (default 15.0, the lowest current Xcode accepts).
 - **Skill text:** edit `skill/inkbox-iphone/SKILL.md`, then `uv run install`.
 - **Testing the Rust code on the Mac:** `cargo build` in `ios/` builds a host version in which notifications auto-approve. See `ios/examples/host.rs`.

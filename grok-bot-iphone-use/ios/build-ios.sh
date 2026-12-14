@@ -13,6 +13,7 @@
 #   IPH_STATE_DIR   folder holding phonebridge.json; build output goes here too
 #   IPH_PYTHON      python with Pillow (for the icon)
 #   IPH_SKIP_INSTALL=1  build and sign only, leave the phone alone (apps end up in $IPH_STATE_DIR/apps)
+#   IPH_MIN_IOS     iOS deployment target (default 15.0, the lowest current Xcode accepts)
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${IPH_UDID:?set IPH_UDID}" "${IPH_TEAM_ID:?set IPH_TEAM_ID}" "${IPH_BUNDLE_ID:?set IPH_BUNDLE_ID}"
@@ -30,15 +31,20 @@ R="$OUT/InkboxRemote.app"
 LIB="$PWD/target/aarch64-apple-ios/release/libinkbox_ios_tunnel.a"
 PB=/usr/libexec/PlistBuddy
 LOG="$STATE/xcodebuild.log"
-COMMON=(-destination generic/platform=iOS -derivedDataPath "$D"
+MIN_IOS="${IPH_MIN_IOS:-15.0}"
+# Build for this phone so automatic signing registers it: a generic build can reuse
+# a team profile that doesn't list the phone, and the install is then refused.
+DEST="id=$UDID"; [ "${IPH_SKIP_INSTALL:-}" = 1 ] && DEST="generic/platform=iOS"
+COMMON=(-destination "$DEST" -derivedDataPath "$D"
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration
   DEVELOPMENT_TEAM="$TEAM" "CODE_SIGN_IDENTITY=Apple Development" CODE_SIGN_STYLE=Automatic
-  GCC_TREAT_WARNINGS_AS_ERRORS=0 COMPILER_INDEX_STORE_ENABLE=NO)
+  GCC_TREAT_WARNINGS_AS_ERRORS=0 COMPILER_INDEX_STORE_ENABLE=NO
+  IPHONEOS_DEPLOYMENT_TARGET="$MIN_IOS")
 
 [ -f "$STATE/phonebridge.json" ] || { echo "missing $STATE/phonebridge.json (run: uv run setup)"; exit 1; }
 
 echo "== rust lib"
-IPHONEOS_DEPLOYMENT_TARGET=13.0 cargo build --release --lib --target aarch64-apple-ios
+IPHONEOS_DEPLOYMENT_TARGET="$MIN_IOS" cargo build --release --lib --target aarch64-apple-ios
 
 echo "== Inkbox Engine (plain WebDriverAgent)"
 xcodebuild build-for-testing -project "$WDA_PROJECT" -scheme WebDriverAgentRunner "${COMMON[@]}" \
@@ -55,7 +61,7 @@ PY="${IPH_PYTHON:-python3}"
 ART="$STATE/art"; rm -rf "$ART" && "$PY" assets/make_icon.py "$ART" >/dev/null
 mkdir -p "$ART/compiled"
 xcrun actool "$ART/Assets.xcassets" --compile "$ART/compiled" --platform iphoneos \
-  --minimum-deployment-target 13.0 --app-icon AppIcon --target-device iphone \
+  --minimum-deployment-target "$MIN_IOS" --app-icon AppIcon --target-device iphone \
   --output-partial-info-plist "$ART/partial.plist" >/dev/null
 
 # name, icon, version, full-screen launch, URL scheme
@@ -105,8 +111,17 @@ for K in NSLocationWhenInUseUsageDescription NSLocationAlwaysAndWhenInUseUsageDe
   $PB -c "Add :$K string Inkbox Remote uses location only to stay awake in the background (also during calls), so your AI agent can reach this iPhone and ask your permission. Your location is never stored or sent anywhere." "$R/Info.plist"
 done
 
+# "Apple Development" is ambiguous with certificates for several teams in the keychain:
+# sign with the one whose OU is $TEAM.
+SIGN_ID=""
+while read -r HASH; do
+  OU=$(security find-certificate -a -Z -p 2>/dev/null | awk -v h="$HASH" '
+    /^SHA-1 hash:/ {keep = ($3 == h)} keep' | openssl x509 -noout -subject 2>/dev/null | sed -n 's/.*OU *= *\([A-Z0-9]*\).*/\1/p' || true)
+  if [ "$OU" = "$TEAM" ]; then SIGN_ID="$HASH"; break; fi
+done < <(security find-identity -v -p codesigning | sed -n 's/.*) \([0-9A-F]\{40\}\) "Apple Development.*/\1/p')
+SIGN_ID="${SIGN_ID:-Apple Development}"
 for A in "$E" "$R"; do
-  codesign -f -s "Apple Development" --preserve-metadata=identifier,entitlements,flags "$A"
+  codesign -f -s "$SIGN_ID" --preserve-metadata=identifier,entitlements,flags "$A"
 done
 
 if [ "${IPH_SKIP_INSTALL:-}" = 1 ]; then echo "== built (not installed): $OUT"; exit 0; fi
