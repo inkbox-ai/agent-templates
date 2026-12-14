@@ -17,7 +17,7 @@ When control turns on, Inkbox Remote opens the engine with a private link (`inkb
 
 1. The agent calls `https://<agent>.inkboxwire.com/mcp` with the control token.
 2. Inkbox's edge forwards it through the tunnel to Inkbox Remote on the phone.
-3. If AI control is off, Inkbox Remote posts the Allow / Don't allow notification and waits up to 25 seconds. If nobody answers, the tool returns "AI control is OFF", and the agent retries. Each retry shows the banner again, and a late tap on Allow still turns control on.
+3. If AI control is off, Inkbox Remote posts the Allow / Don't allow notification and waits up to 25 seconds. If nobody answers, the tool returns "AI control is OFF", and the agent retries. Each retry shows the banner again, and a late tap on Allow still turns control on. An answer that arrives while nobody is waiting counts for the agent's next retry for up to 2 minutes; after that, and for a banner that was left for minutes, the next request asks again. The same holds for the per-action questions from `phone_request_approval`.
 4. With control on, the tool talks to the engine on localhost and returns text plus (usually) a screenshot.
 
 ## Screen memory
