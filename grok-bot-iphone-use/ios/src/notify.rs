@@ -24,6 +24,8 @@ extern "C" {
 
 static ANSWERS: OnceLock<Mutex<HashMap<String, i32>>> = OnceLock::new();
 static WAKE: OnceLock<tokio::sync::Notify> = OnceLock::new();
+/// A denial still counts for the agent's next retry, but not for a banner this old.
+const STALE_DENIAL: Duration = Duration::from_secs(120);
 
 fn answers() -> &'static Mutex<HashMap<String, i32>> {
     ANSWERS.get_or_init(Default::default)
@@ -268,7 +270,16 @@ impl Approvals {
         }
         let id = {
             let mut p = self.pending.lock().unwrap();
-            let answered = p.get(key).map(|x| answers().lock().unwrap().contains_key(&x.id)).unwrap_or(false);
+            // A "Don't allow" (or a swipe, which iOS reports the same way) on a banner nobody
+            // has asked about for minutes is stale: it must not refuse this new request.
+            let answered = p
+                .get(key)
+                .map(|x| match answers().lock().unwrap().get(&x.id) {
+                    Some(0) => x.at.elapsed() < STALE_DENIAL,
+                    Some(_) => true,
+                    None => false,
+                })
+                .unwrap_or(false);
             match p.get(key) {
                 // still fresh, or already answered while nobody was waiting: use it
                 Some(x) if answered || x.at.elapsed() < Duration::from_secs(15) => x.id.clone(),
@@ -280,6 +291,7 @@ impl Approvals {
                     // the agent asked again: show the banner again (and drop the old one)
                     if let Some(old) = p.get(key) {
                         remove(&old.id);
+                        answers().lock().unwrap().remove(&old.id);
                     }
                     if !post(&id, title, body, "PB_APPROVAL", 0.0) {
                         anyhow::bail!("couldn't post the approval notification");
