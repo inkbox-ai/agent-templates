@@ -4,6 +4,12 @@ Lets Grok Bot, or any agent that speaks MCP, see and use your real iPhone: open 
 
 Nothing but the phone is in the control path. The MCP server and the Inkbox tunnel run inside an app on the iPhone itself, so your Mac is only needed to build and install.
 
+![Grok Bot or any cloud agent calls MCP tools through a tunnel to the MCP server on the iPhone, which drives WebDriverAgent; the Mac is setup only and a human taps Allow](docs/architecture.png)
+
+This template uses the Inkbox tunnel and has been run with Grok Bot. Other MCP agents and other tunnels fit the same shape but are untested here.
+
+The same path, with addresses:
+
 ```
 Grok Bot ──HTTPS + Bearer token──▶ https://<agent>.inkboxwire.com/mcp
                                     │ Inkbox tunnel (runs on the phone)
