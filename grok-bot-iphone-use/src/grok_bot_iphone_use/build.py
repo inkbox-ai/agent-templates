@@ -18,6 +18,13 @@ class BuildError(Exception):
     """A failure the user can act on; shown without a traceback."""
 
 
+# The first install from an Apple account can't open until the user trusts the developer.
+TRUST_STEPS = (
+    "On the iPhone: Settings > General > VPN & Device Management.",
+    "Under Developer App, tap your Apple ID, then Trust.",
+)
+
+
 def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     """Run a command, capturing text output."""
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -148,6 +155,7 @@ def write_phone_config(env: dict[str, str]) -> Path:
         "control": env["CONTROL_TOKEN"],
         "view": env["VIEW_TOKEN"],
         "port": PHONE_PORT,
+        "approval_minutes": 10,  # AI control turns off after this many idle minutes
         "apps": installed_apps(env["IPH_UDID"]),
         "playbooks": load_playbooks(),
     }
@@ -156,12 +164,16 @@ def write_phone_config(env: dict[str, str]) -> Path:
     return out
 
 
-def build_and_install(env: dict[str, str], on_line=None) -> None:
-    """Compile, sign, install and launch both apps.
+def build_and_install(env: dict[str, str], on_line=None) -> bool:
+    """Compile, sign and install both apps, then open Inkbox Remote.
 
     Args:
         env: Settings from .env.
         on_line: Called with each "== step" line of the build script, for progress display.
+
+    Returns:
+        True when Inkbox Remote is open (or IPH_SKIP_INSTALL=1 left the phone alone); False when
+        both apps are installed but the user has to trust the developer first (see TRUST_STEPS).
     """
     ensure_rust_target()
     proj = ensure_wda()
@@ -190,3 +202,33 @@ def build_and_install(env: dict[str, str], on_line=None) -> None:
                 on_line(line[3:].strip())
         if p.wait() != 0:
             raise BuildError("The build failed. Last lines:\n" + "\n".join(tail) + f"\n\nFull log: {log}")
+    if os.environ.get("IPH_SKIP_INSTALL") == "1":
+        return True
+    if on_line:
+        on_line("open Inkbox Remote")
+    return launch_remote(env)
+
+
+def launch_remote(env: dict[str, str]) -> bool:
+    """Open Inkbox Remote on the phone.
+
+    Each refused attempt makes iOS show its "Untrusted Developer" alert, so call this once per
+    user action, never in a polling loop.
+
+    Returns:
+        True once it is open; False while iOS refuses it because the developer isn't trusted yet.
+
+    Raises:
+        BuildError: For any other launch failure (phone locked, disconnected, ...).
+    """
+    r = run(
+        ["xcrun", "devicectl", "device", "process", "launch", "--device", env["IPH_UDID"],
+         "--terminate-existing", f"{env['IPH_BUNDLE_ID']}.remote"],
+        cwd="/tmp",
+    )
+    if r.returncode == 0:
+        return True
+    out = (r.stderr + r.stdout).strip()
+    if "explicitly trusted by the user" in out:
+        return False
+    raise BuildError(f"Both apps are installed, but Inkbox Remote didn't open:\n{out[-800:]}")

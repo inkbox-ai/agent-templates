@@ -53,6 +53,7 @@ Don't ask me in chat whether you may use the phone. Just call the tool you need.
 | `AI control is OFF and the user tapped "Don't allow"` | Stop. Ask me in chat what I want. |
 | `...automation engine is still starting...` | Call again in 3 to 5 seconds. Don't mention it. |
 | `iOS stopped phone control (screen lock or buttons)...` | Call again. I get a new Allow notification. |
+| `The phone is still locked: it needs Face ID or the passcode...` | Ask me to unlock the phone, then call again. |
 
 ---
 

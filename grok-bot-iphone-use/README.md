@@ -64,7 +64,7 @@ The first build takes several minutes. Running setup again is safe: it reuses sa
 
 **3. Finish on the iPhone:**
 
-1. If the apps won't open: **Settings > General > VPN & Device Management**, then trust your developer certificate.
+1. The first time you install from an Apple account, iOS won't open the apps until you trust the developer: **Settings > General > VPN & Device Management**, tap your Apple ID under Developer App, then **Trust**. Setup shows these steps, then opens Inkbox Remote when you press Enter.
 2. In **Inkbox Remote**, allow **Notifications** and **Location (While Using the App)**. Location is only used to keep the app awake in the background, including during calls. It isn't stored or sent anywhere.
 3. Turn on **Settings > Developer > Enable UI Automation**.
 

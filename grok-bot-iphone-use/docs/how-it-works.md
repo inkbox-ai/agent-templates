@@ -17,7 +17,7 @@ When control turns on, Inkbox Remote opens the engine with a private link (`inkb
 
 1. The agent calls `https://<agent>.inkboxwire.com/mcp` with the control token.
 2. Inkbox's edge forwards it through the tunnel to Inkbox Remote on the phone.
-3. If AI control is off, Inkbox Remote posts the Allow / Don't allow notification and waits up to 25 seconds. If nobody answers, the tool returns "AI control is OFF", and the agent retries. Each retry shows the banner again, and a late tap on Allow still turns control on.
+3. If AI control is off, Inkbox Remote posts the Allow / Don't allow notification and waits up to 25 seconds. If nobody answers, the tool returns "AI control is OFF", and the agent retries. Each retry shows the banner again, and a late tap on Allow still turns control on. An answer that arrives while nobody is waiting counts for the agent's next retry for up to 2 minutes; after that, and for a banner that was left for minutes, the next request asks again. The same holds for the per-action questions from `phone_request_approval`.
 4. With control on, the tool talks to the engine on localhost and returns text plus (usually) a screenshot.
 
 ## Screen memory
@@ -63,5 +63,6 @@ No notification server is involved. The notifications are local ones the app pos
 
 - **Idle timeout, port:** `approval_minutes` and `port` in the config written by `build.py` (`write_phone_config`).
 - **App names:** set `IPH_APP_NAME` / `IPH_ENGINE_NAME` before `uv run install`.
+- **iOS deployment target:** set `IPH_MIN_IOS` before `uv run install` (default 15.0, the lowest current Xcode accepts).
 - **Skill text:** edit `skill/inkbox-iphone/SKILL.md`, then `uv run install`.
 - **Testing the Rust code on the Mac:** `cargo build` in `ios/` builds a host version in which notifications auto-approve. See `ios/examples/host.rs`.

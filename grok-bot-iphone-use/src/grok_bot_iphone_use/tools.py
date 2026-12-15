@@ -33,11 +33,17 @@ def install() -> None:
     """
     env = _env()
     try:
-        build.build_and_install(env, on_line=lambda s: print(f"== {s}", flush=True))
+        opened = build.build_and_install(env, on_line=lambda s: print(f"== {s}", flush=True))
     except build.BuildError as exc:
         sys.exit(str(exc))
     if os.environ.get("IPH_SKIP_INSTALL") == "1":
         print("Built and signed, not installed (IPH_SKIP_INSTALL=1).")
+        return
+    if not opened:
+        print("Installed. Trust the developer so the apps can open (once per Apple account):")
+        for i, line in enumerate(build.TRUST_STEPS, 1):
+            print(f"  {i}. {line}")
+        print("Then open Inkbox Remote on the phone; AI control starts OFF.")
         return
     print("Installed. Inkbox Remote is open on the phone; AI control starts OFF.")
 

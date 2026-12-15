@@ -22,10 +22,15 @@ extern "C" {
     fn pb_notify_remove(id: *const c_char);
 }
 
-static ANSWERS: OnceLock<Mutex<HashMap<String, i32>>> = OnceLock::new();
+/// Each answer with the time it arrived.
+static ANSWERS: OnceLock<Mutex<HashMap<String, (i32, Instant)>>> = OnceLock::new();
 static WAKE: OnceLock<tokio::sync::Notify> = OnceLock::new();
+/// An answer that arrived while nobody was waiting still counts for the agent's next retry,
+/// but not once it is this old: an old Allow must not approve a new action, and an old
+/// Don't allow must not refuse a new request.
+const STALE_ANSWER: Duration = Duration::from_secs(120);
 
-fn answers() -> &'static Mutex<HashMap<String, i32>> {
+fn answers() -> &'static Mutex<HashMap<String, (i32, Instant)>> {
     ANSWERS.get_or_init(Default::default)
 }
 fn wake() -> &'static tokio::sync::Notify {
@@ -50,7 +55,7 @@ pub extern "C" fn pb_notify_answer(id: *const c_char, value: i32) {
             st.approvals.turn_off("you turned it off from the notification", false);
         }
     }
-    answers().lock().unwrap().insert(id, value);
+    answers().lock().unwrap().insert(id, (value, Instant::now()));
     wake().notify_waiters();
 }
 
@@ -268,7 +273,15 @@ impl Approvals {
         }
         let id = {
             let mut p = self.pending.lock().unwrap();
-            let answered = p.get(key).map(|x| answers().lock().unwrap().contains_key(&x.id)).unwrap_or(false);
+            // An answer (Allow, or Don't allow / a swipe, which iOS reports the same way) counts
+            // only if it came while the banner was current and is still recent: ask again instead.
+            let answered = p
+                .get(key)
+                .and_then(|x| {
+                    let t = answers().lock().unwrap().get(&x.id)?.1;
+                    Some(t.duration_since(x.at) < STALE_ANSWER && t.elapsed() < STALE_ANSWER)
+                })
+                .unwrap_or(false);
             match p.get(key) {
                 // still fresh, or already answered while nobody was waiting: use it
                 Some(x) if answered || x.at.elapsed() < Duration::from_secs(15) => x.id.clone(),
@@ -280,6 +293,7 @@ impl Approvals {
                     // the agent asked again: show the banner again (and drop the old one)
                     if let Some(old) = p.get(key) {
                         remove(&old.id);
+                        answers().lock().unwrap().remove(&old.id);
                     }
                     if !post(&id, title, body, "PB_APPROVAL", 0.0) {
                         anyhow::bail!("couldn't post the approval notification");
@@ -292,7 +306,7 @@ impl Approvals {
         let deadline = Instant::now() + wait;
         loop {
             let notified = wake().notified();
-            if let Some(v) = answers().lock().unwrap().remove(&id) {
+            if let Some((v, _)) = answers().lock().unwrap().remove(&id) {
                 self.pending.lock().unwrap().remove(key);
                 remove(&id);
                 return Ok(if v == 0 {

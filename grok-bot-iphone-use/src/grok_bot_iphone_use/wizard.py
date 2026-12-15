@@ -169,20 +169,54 @@ def pick_team(env: dict[str, str]) -> str:
 # ---------- step 4: build ---------------------------------------------------------------
 
 
-def build_apps(env: dict[str, str]) -> None:
+def build_apps(env: dict[str, str]) -> bool:
+    """Build and install both apps.
+
+    Returns:
+        True once Inkbox Remote is open on the phone; False if the user still has to trust the developer.
+    """
     with console.status("Starting…", spinner="dots") as status:
         status.update("Downloading WebDriverAgent and compiling (the first build takes several minutes)…")
-        build.build_and_install(env, on_line=lambda s: status.update(f"{s}…"))
-    ok("Inkbox Remote and Inkbox Engine are installed", "Inkbox Remote is open on the phone")
+        opened = build.build_and_install(env, on_line=lambda s: status.update(f"{s}…"))
+    if opened:
+        ok("Inkbox Remote and Inkbox Engine are installed", "Inkbox Remote is open on the phone")
+        return True
+    ok("Inkbox Remote and Inkbox Engine are installed")
+    console.print()
+    console.print(Padding(Text("Trust the developer so the apps can open (once per Apple account):", style="bold"), (0, 4)))
+    for i, line in enumerate(build.TRUST_STEPS, 1):
+        console.print(Padding(Text(f"{i}. {line}"), (0, 6)))
+    console.print()
+    # Each launch attempt makes iOS show its "Untrusted Developer" alert, which covers the
+    # Settings screen the user needs, so try once per Enter instead of polling.
+    try:
+        while True:
+            console.input(Text.assemble(("  › ", "accent"), ("Press Enter after you tap Trust", "bold"), ("  (Ctrl-C to skip)", "muted")))
+            try:
+                if build.launch_remote(env):
+                    ok("Developer trusted", "Inkbox Remote is open on the phone")
+                    return True
+                problem = "iOS still doesn't trust the developer. Dismiss the alert on the phone, then try the steps again."
+            except build.BuildError as exc:  # e.g. the phone is locked: the apps are installed, so let the user retry
+                problem = str(exc)
+            console.print(Padding(Text(problem, style="err"), (0, 4)))
+    except (KeyboardInterrupt, EOFError):
+        console.print()
+    console.print(Padding(Text("Skipped. After you tap Trust, open Inkbox Remote on the phone.", style="muted"), (0, 4)))
+    return False
 
 
-def finish(handle: str) -> None:
+def finish(handle: str, trusted: bool) -> None:
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="muted")
     grid.add_column()
-    grid.add_row("On the iPhone", "1. If the app won't open: Settings > General > VPN & Device Management > trust your developer certificate.")
-    grid.add_row("", "2. In Inkbox Remote, allow Notifications and Location (While Using). Location keeps it awake during calls.")
-    grid.add_row("", "3. Settings > Developer > Enable UI Automation (needed by the engine).")
+    todo = [] if trusted else ["Trust the developer: Settings > General > VPN & Device Management, tap your Apple ID, then Trust."]
+    todo += [
+        "In Inkbox Remote, allow Notifications and Location (While Using). Location keeps it awake during calls.",
+        "Settings > Developer > Enable UI Automation (needed by the engine).",
+    ]
+    for i, line in enumerate(todo, 1):
+        grid.add_row("On the iPhone" if i == 1 else "", f"{i}. {line}")
     grid.add_row("MCP endpoint", f"{public_url(handle)}/mcp")
     grid.add_row("Connect Grok Bot", "uv run prompt   (prints what to paste)   ·   uv run token   (copies the token)")
     grid.add_row("Skill for the agent", "skill/inkbox-iphone/SKILL.md")
@@ -215,8 +249,8 @@ def main() -> None:
         ok("Bundle id prefix", env["IPH_BUNDLE_ID"])
         write_env(env)
         step(4, "Build and install")
-        build_apps(env)
-        finish(env["AGENT_HANDLE"])
+        trusted = build_apps(env)
+        finish(env["AGENT_HANDLE"], trusted)
     except (SetupError, build.BuildError) as exc:
         console.print()
         console.print(Text(str(exc), style="err"))
